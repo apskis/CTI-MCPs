@@ -1,0 +1,451 @@
+# threatpipe
+
+**Threat intelligence tools for Claude Desktop.**
+
+threatpipe gives Claude direct access to your security team's threat intelligence
+platforms — Shodan, NVD, Intel 471, Claroty xDome, Rapid7, Splunk ES, CrowdStrike
+Falcon, ThreatQ, and ICS-CERT — through the Model Context Protocol (MCP). Instead
+of context-switching between a dozen browser tabs, you ask Claude a question and it
+pulls live data from the right source.
+
+## What problem does this solve?
+
+CTI analysts spend most of their time doing lookups: checking if an advisory's CVEs
+hit your OT estate, pulling IOCs from a report and running them through enrichment,
+or triaging alerts across multiple vendor portals. Each lookup is 30 seconds of
+clicking but only 2 seconds of actual thinking.
+
+threatpipe eliminates the clicking. Claude can now:
+
+- Look up a CVE across NVD, Claroty, and Rapid7 in one prompt
+- Enrich indicators (IPs, domains, hashes) against multiple sources
+- Search Shodan for exposed assets matching a campaign's infrastructure
+- Query Splunk ES and CrowdStrike Falcon for detection context
+- Pull ICS advisories and correlate them with your xDome device inventory
+- Check ThreatQ for existing indicator intelligence before duplicating work
+
+Each vendor runs as its own MCP server process. If one vendor's API is down, the
+others keep working. You can enable/disable individual vendors in your config.
+
+## What is MCP?
+
+The **Model Context Protocol** (MCP) is a standard that lets AI assistants like
+Claude call external tools. An MCP server exposes a set of functions (tools) over
+a local JSON-RPC transport. When you ask Claude a question, it reads the tool
+descriptions, decides which ones are relevant, calls them, and uses the results
+to compose its answer.
+
+In practical terms: each `.py` server in this repo is a small program that Claude
+Desktop launches in the background. It stays running, waits for Claude to invoke
+one of its tools, calls the vendor API, and returns structured data back to Claude.
+You never interact with these servers directly — Claude does.
+
+### Why MCP matters for CTI
+
+Traditional CTI workflows require the analyst to be the integration layer: copy an
+IP from a report, paste it into Shodan, read the result, then paste it into
+ThreatQ, then paste it into Splunk. MCP moves that integration into Claude itself.
+The analyst describes *what they want to know* and Claude handles the *how* — which
+tools to call, in what order, and how to synthesize the results.
+
+This changes CTI work from **tool operation** (clicking through UIs) to **analysis
+direction** (telling Claude what question to answer), which is where human judgment
+actually adds value.
+
+## Quick start
+
+### Prerequisites
+
+- **Windows 10/11** with PowerShell
+- **Python 3.11+** and [uv](https://docs.astral.sh/uv/)
+- **Node.js 18+** (for the Splunk `mcp-remote` proxy)
+- **Azure CLI** — run `az login` once (for Key Vault credential resolution)
+- **Claude Desktop** installed
+
+### 1. Clone and install dependencies
+
+```powershell
+cd C:\Users\<user>\projects
+git clone <repo-url> threatpipe
+cd threatpipe
+uv sync
+```
+
+### 2. Configure Claude Desktop
+
+The config file lives at:
+
+```
+%APPDATA%\Claude\claude_desktop_config.json
+```
+
+Copy the MCP server entries from `claude_desktop_config.reference.json` in this
+repo into your config file's `"mcpServers"` block. Adjust the `--directory` path
+if you cloned somewhere other than `C:\Users\<user>\projects\threatpipe`.
+
+After editing, fully quit Claude Desktop (right-click tray icon > Quit), then
+relaunch.
+
+### 3. Verify
+
+Open Claude Desktop and ask:
+
+> "What tools do you have for threat intelligence?"
+
+Claude should list the vendor tools. Then try a real query:
+
+> "Look up CVE-2024-3400 — what's the CVSS, is it known-exploited, and do we have
+> any affected devices in Claroty?"
+
+---
+
+## CTI workflows by MCP server
+
+Each server maps to a specific phase of the intelligence cycle. Here's how they
+fit together in real analyst workflows:
+
+### Triage an advisory or CVE disclosure
+
+1. **nvd** — Get the CVSS score, vector, and affected products
+2. **claroty** — Check if any OT/IoT assets in your environment run the affected product
+3. **rapid7** — Check if any IT assets are vulnerable
+4. **ics-advisories** — Pull the original ICS-CERT advisory for OT context
+5. **intel471** — Check if threat actors are actively exploiting it
+
+*Example prompt:* "CISA just published an advisory for CVE-2024-3400. What's the
+severity, do we have any exposed assets, and is there active exploitation?"
+
+### Enrich indicators from a threat report
+
+1. **enrich** — Quick multi-source reputation check on an IP/domain/hash
+2. **shodan** — Deep-dive on an IP's exposed services and hosting
+3. **threatq** — Check if the indicator already exists in your TIP
+4. **intel471** — Check underground/criminal forum mentions
+5. **falcon-mcp** — Search your endpoints for the indicator
+6. **splunk-mcp-server** — Search SIEM logs for historical hits
+
+*Example prompt:* "Here are 5 IPs from the Volt Typhoon report. Enrich them, check
+if we've seen any in Splunk or Falcon, and tell me which ones are new to ThreatQ."
+
+### Threat hunt scoping
+
+1. **shodan** — Find internet-facing infrastructure matching a campaign fingerprint
+2. **claroty** — Inventory OT devices by vendor/model/Purdue level for hunt targeting
+3. **splunk-mcp-server** — Run SPL queries to look for behavioral indicators
+4. **falcon-mcp** — Query endpoint telemetry for TTP-based detections
+
+*Example prompt:* "I'm building a hunt package for FrostyGoop. Find any Modbus
+devices in Claroty at Purdue Level 1-2, then check Splunk for unusual Modbus
+traffic from IT-range source IPs in the last 30 days."
+
+### Incident triage
+
+1. **falcon-mcp** — Pull detections and host context for the affected endpoint
+2. **splunk-mcp-server** — Correlate with SIEM notables and raw logs
+3. **enrich** / **shodan** — Check C2 IPs for reputation and hosting info
+4. **threatq** — See if the IOCs match known campaigns
+5. **intel471** — Check if the malware family or actor has been reported
+
+*Example prompt:* "We have a Falcon detection for Cobalt Strike on HOST-1234. Pull
+the detection details, check the callback IP against Shodan and ThreatQ, and see
+if Intel 471 has reporting on the infrastructure."
+
+---
+
+## Architecture
+
+```
+Claude Desktop
+  ├── shodan_server.py        (Shodan host/search)
+  ├── nvd_server.py           (NVD CVE lookup)
+  ├── intel471_server.py      (Intel 471 indicators/reports/alerts)
+  ├── claroty_server.py       (Claroty xDome devices/vulns)
+  ├── rapid7_server.py        (Rapid7 InsightVM asset queries)
+  ├── ics_server.py           (ICS-CERT advisories via RapidAPI)
+  ├── threatq_server.py       (ThreatQ indicator/event search)
+  ├── enrich_server.py        (Multi-source indicator enrichment)
+  ├── falcon_launcher.py      (CrowdStrike Falcon via falcon-mcp)
+  └── splunk_launcher.py      (Splunk ES via mcp-remote proxy)
+```
+
+Each server is a standalone Python process using [FastMCP](https://github.com/jlowin/fastmcp).
+The two launchers wrap third-party MCP servers (`falcon-mcp` and `mcp-remote`)
+with Key Vault credential injection.
+
+---
+
+## Servers
+
+### shodan — Internet-facing asset intelligence
+
+**Server:** `shodan_server.py` | **Tools:** `shodan_host`, `shodan_search`
+
+Queries Shodan's internet-wide scan database. Use when you need to determine
+whether an IP is internet-facing, what services/ports it exposes, what SSL certs
+it presents, or to find infrastructure matching a campaign's fingerprint (e.g.
+"find all hosts running this specific JNDI exploit callback server"). Essential
+for attack surface validation and threat hunt infrastructure pivoting.
+
+---
+
+### nvd — Vulnerability reference data
+
+**Server:** `nvd_server.py` | **Tools:** `nvd_cve`, `nvd_search`
+
+Queries NIST's National Vulnerability Database. Use for authoritative CVE details:
+CVSS scores, vector strings, affected product/version ranges, CWE classification,
+and reference links. The starting point whenever an advisory drops and you need
+to assess severity and scope before checking internal exposure.
+
+---
+
+### intel471 — Adversary intelligence
+
+**Server:** `intel471_server.py` | **Tools:** `intel471_search_indicators`, `intel471_reports`, `intel471_alerts`
+
+Queries Intel 471's adversary intelligence platform. Use for underground threat
+actor tracking: searching for IOCs observed in criminal forums, reading finished
+intelligence reports on threat groups, and reviewing priority alerts. Answers
+questions like "has this hash been discussed in underground markets?" or "what
+campaigns are targeting our sector this week?"
+
+---
+
+### claroty — OT/IoT asset and vulnerability context
+
+**Server:** `claroty_server.py` | **Tools:** `claroty_devices`, `claroty_vulnerabilities`
+
+Queries Claroty xDome for the OT/IoT/cyber-physical device inventory. Use to
+determine internal exposure: "do we have devices affected by this ICS advisory?",
+"which assets in our manufacturing sites run this vulnerable firmware?", or "show
+me all Purdue Level 1 devices with critical risk scores." Supports pagination for
+fleet-wide queries. This is your ground truth for whether an OT vulnerability is
+theoretical or actually present in your environment.
+
+---
+
+### rapid7 — Vulnerability management asset correlation
+
+**Server:** `rapid7_server.py` | **Tools:** `rapid7_assets_by_cve`
+
+Queries Rapid7 InsightVM for assets affected by a specific CVE. Use when you have
+a CVE from an advisory and need to know "how many of our IT assets are actually
+vulnerable to this, and where are they?" Complements Claroty (which covers OT) by
+providing the IT-side exposure picture.
+
+---
+
+### ics-advisories — ICS-CERT advisory lookup
+
+**Server:** `ics_server.py` | **Tools:** `ics_advisories`, `ics_vendors`, `ics_products`
+
+Queries ICS-CERT/CISA advisory data via RapidAPI. Use to find advisories by
+vendor or product name when assessing OT-specific vulnerabilities. Provides
+advisory metadata, affected products, and severity ratings for industrial control
+system vulnerabilities. Best-effort source — cross-reference with NVD and vendor
+advisories for completeness.
+
+---
+
+### threatq — Threat intelligence platform (TIP) queries
+
+**Server:** `threatq_server.py` | **Tools:** `tq_search_indicator`, `tq_recent_indicators`, `tq_events`
+
+Queries ThreatQ (via Health-ISAC TAXII feed). Use to check if an indicator already
+exists in your TIP before creating duplicates, to pull context on known-bad
+indicators (scores, sources, related events), or to review recent indicators
+ingested from ISAC sharing. Answers "do we already know about this IOC?" and
+"what's the community consensus on this indicator?"
+
+---
+
+### enrich — Multi-source indicator enrichment
+
+**Server:** `enrich_server.py` | **Tools:** `enrich_indicator`
+
+Enriches a single indicator (IP, domain, hash, URL) by querying multiple backends
+and returning a consolidated view. Use when triaging an indicator and you want a
+quick reputation/context check without manually querying each vendor separately.
+The single-call alternative to running Shodan + NVD + ThreatQ individually.
+
+---
+
+### falcon-mcp — Endpoint detection (CrowdStrike Falcon)
+
+**Server:** `falcon_launcher.py` | **Tools:** *(provided by falcon-mcp)*
+
+Launches the CrowdStrike `falcon-mcp` package with credentials from Key Vault.
+Gives Claude access to Falcon's endpoint detection and response tools: host
+lookups, detection queries, IOC searches across your managed endpoint fleet. Use
+when you need to know "has this indicator been seen on any of our endpoints?" or
+"show me recent detections related to this threat actor's TTPs."
+
+---
+
+### splunk-mcp-server — SIEM queries (Splunk Enterprise Security)
+
+**Server:** `splunk_launcher.py` | **Tools:** *(provided by Splunk ES MCP)*
+
+Proxies to Splunk Enterprise Security's native MCP endpoint via `mcp-remote`.
+Gives Claude access to Splunk's search capabilities: running SPL queries, checking
+notable events, correlating log data. Use for detection validation ("did our SIEM
+fire on this IOC?"), log-level threat hunting, and pulling event context during
+incident triage.
+
+---
+
+## Credentials
+
+All credentials resolve from **Azure Key Vault** at startup. Nothing is stored on
+disk or committed to the repo.
+
+Resolution order:
+
+1. **Process environment** — an explicitly set variable always wins (useful for
+   testing or overriding a single credential).
+2. **Azure Key Vault** — if `KEY_VAULT_URL` is set and `az login` has been done,
+   secrets are fetched once at startup and held in memory only.
+3. **None** — tools return a clear error naming the missing credential.
+
+### Prerequisites for Key Vault
+
+1. Install the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli)
+2. Run `az login`
+3. Your identity needs the **Key Vault Secrets User** role on your vault
+
+### Secret name mapping
+
+| Environment variable | Key Vault secret name |
+|---|---|
+| `SHODAN_API_KEY` | `shodan-api-key` |
+| `NVD_API_KEY` | `nvd-api-key` |
+| `INTEL471_EMAIL` | `intel471-email` |
+| `INTEL471_API_KEY` | `intel471-api-key` |
+| `CLAROTY_API_TOKEN` | `claroty-api-token` |
+| `CLAROTY_API_HOST` | `claroty-api-host` |
+| `RAPID7_API_KEY` | `rapid7-api-key` |
+| `RAPID7_REGION` | `rapid7-region` |
+| `RAPIDAPI_ICS_KEY` | `rapidapi-ics-key` |
+| `RAPIDAPI_ICS_HOST` | `rapidapi-ics-host` |
+| `TQ_URL` | `threatq-url` |
+| `TQ_CLIENT_ID` | `threatq-client-id` |
+| `TQ_CLIENT_SECRET` | `threatq-client-secret` |
+| `HISAC_TAXII_URL` | `hisac-taxii-url` |
+| `HISAC_USERNAME` | `hisac-username` |
+| `HISAC_PASSWORD` | `hisac-password` |
+| `FALCON_CLIENT_ID` | `falcon-client-id` |
+| `FALCON_CLIENT_SECRET` | `falcon-client-secret` |
+| `FALCON_BASE_URL` | `falcon-base-url` |
+| `AUTH_HEADER` | `splunk-auth-header` |
+
+---
+
+## Claude Desktop configuration
+
+### Option A: Key Vault (recommended)
+
+No credentials on disk. Each server entry looks like:
+
+```json
+"shodan": {
+  "command": "cmd",
+  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\threatpipe", "shodan_server.py"],
+  "env": { "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/" }
+}
+```
+
+See `claude_desktop_config.reference.json` for the full config with all servers.
+
+### Option B: Environment file (offline/no Azure access)
+
+1. Copy `.env.example` to `.env` and fill in your credentials
+2. Add `--env-file` to each server's args:
+
+```json
+"shodan": {
+  "command": "cmd",
+  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\threatpipe", "--env-file", ".env", "shodan_server.py"]
+}
+```
+
+Keep `.env` out of version control — it is already in `.gitignore`.
+
+### Option C: Hybrid (Key Vault + local overrides)
+
+Set `KEY_VAULT_URL` in `env` and also pass `--env-file`. Any variable in the
+`.env` file takes priority over the vault value, letting you override a single
+key for testing without touching the vault.
+
+---
+
+## Testing connections
+
+Verify all vendors are reachable:
+
+```powershell
+cd C:\Users\<user>\projects\threatpipe
+$env:KEY_VAULT_URL = "https://your-keyvault-name.vault.azure.net/"
+uv run test_connections.py
+```
+
+Expected output:
+
+```
+============================================================
+cti-feeds connection test
+============================================================
+
+  [+] Shodan               PASS   resolved google.com -> ...
+  [+] NVD                  PASS   CVE-2024-3400 found
+  [+] Intel 471            PASS   indicatorTotalCount=0
+  [+] Claroty xDome        PASS   HTTP 200, got device data
+  [+] Rapid7 InsightVM     PASS   HTTP 200, asset query works
+  [+] RapidAPI ICS         PASS   780 ICS vendors available
+  [+] Health-ISAC          PASS   TQ connected, 21M indicators
+
+------------------------------------------------------------
+  7 passed, 0 failed, 0 skipped
+```
+
+---
+
+## Design notes
+
+**Response trimming** — Claude Desktop truncates MCP tool output at ~25,000 tokens.
+Raw API responses from Shodan or Claroty easily exceed that. Each server keeps only
+analyst-relevant fields and caps list results at 25 items per page.
+
+**Pagination** — Tools that query large datasets (e.g. `claroty_devices`) support
+`offset` and `limit` parameters so callers can page through results.
+
+**Tool docstrings are the selection prompt** — Claude picks tools by reading their
+descriptions, so they explain *when an analyst would reach for this tool*, not what
+the underlying API endpoint is called. Keep that style when adding vendors.
+
+**Logging goes to stderr** — Never print to stdout. It is the MCP JSON-RPC
+transport. Any stray output corrupts the protocol stream and Claude Desktop will
+report "Server disconnected."
+
+**Fault isolation** — Each vendor is its own process. If Claroty's API is down,
+Shodan and NVD still work. You can disable any server in the config without
+affecting the others.
+
+---
+
+## Known limitations
+
+| Connector | Issue |
+|---|---|
+| `ics_advisories` | RapidAPI endpoint returns identical empty responses for valid and invalid queries — cannot distinguish "no results" from "broken." Treat as best-effort. |
+| `claroty_vulnerabilities` | The `known_exploited` field reflects Claroty's internal data, which may lag CISA KEV by days. Cross-check with NVD when freshness matters. |
+
+---
+
+## Adding a new vendor
+
+1. Create `vendor_server.py` using the existing servers as a template
+2. Import from `_shared.py` for credential resolution and HTTP helpers
+3. Add the server to `claude_desktop_config.reference.json`
+4. Add the vendor's secrets to `SECRET_MAP` in `_shared.py`
+5. Update `.env.example` with the new variables
+6. Add a connectivity check to `test_connections.py`
