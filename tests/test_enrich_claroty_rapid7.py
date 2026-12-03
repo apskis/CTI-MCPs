@@ -385,10 +385,13 @@ class TestClarotyConnectivity:
 
 class TestRapid7CveFilter:
     def test_cve_id_redirects_to_nvd(self, monkeypatch):
-        monkeypatch.setattr(rapid7, "_env", lambda n: {
-            "RAPID7_API_KEY": "k",
-            "RAPID7_REGION": "us",
-        }.get(n))
+        # Set the real environment rather than patching rapid7._env. The guard
+        # at the top of rapid7_vuln_search calls _need, which lives in _shared
+        # and resolves _env in _shared's namespace, so patching the name that
+        # rapid7 imported never reaches it: _need would report the key missing
+        # and the function would return that error before the cve_id branch.
+        monkeypatch.setenv("RAPID7_API_KEY", "k")
+        monkeypatch.setenv("RAPID7_REGION", "us")
 
         with patch.object(rapid7, "_safe") as safe:
             out = rapid7.rapid7_vuln_search(cve_id="cve-2024-1234", limit=5)
