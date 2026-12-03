@@ -124,7 +124,7 @@ options = ClaudeAgentOptions(
             "type": "stdio",
             "command": "uv",
             "args": ["run", "--directory", "<project-path>", "<server>.py"],
-            "env": {"KEY_VAULT_URL": "https://<vault>.vault.azure.net/"},
+            "env": {"KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"},
         },
     ],
 )

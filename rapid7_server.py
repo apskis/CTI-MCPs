@@ -9,11 +9,12 @@ Key limitations of the v4 cloud API:
 - Tag filtering via body query (e.g. {"asset": "sites IN ['name']"}) works for
   sites but is unreliable for custom tags in some tenants.
 - Vulnerability endpoint returns the global definition catalog, not per-asset
-  vulns. Only useful for enriching CVE metadata (severity, categories).
+  vulns. CVE lookup via this catalog is not practical (500k+ defs, no reliable
+  server-side CVE filter) — use nvd_cve instead.
 """
 
 from fastmcp import FastMCP
-from _shared import _env, _need, _safe, _post, MAX_ITEMS
+from _shared import _env, _need, _safe, _post, MAX_ITEMS, versioned
 
 mcp = FastMCP("rapid7")
 
@@ -30,6 +31,7 @@ def _rapid7_headers() -> dict:
 
 
 @mcp.tool()
+@versioned
 def rapid7_assets(
     limit: int = 50,
     sort: str = "risk_score,DESC",
@@ -103,59 +105,58 @@ def rapid7_assets(
 
 
 @mcp.tool()
+@versioned
 def rapid7_vuln_search(query: str = "", cve_id: str = "", limit: int = 20) -> dict:
-    """Search Rapid7's vulnerability definition catalog by keyword or CVE ID.
-    Returns CVSS scores, severity, and categories.
+    """Search Rapid7's vulnerability definition catalog by keyword title.
 
     This is the GLOBAL catalog (all known vulns), not per-asset findings.
     Use rapid7_assets to find which hosts have high vuln counts.
 
-    Limitation: this endpoint does not support robust server-side filtering.
-    Results may not match the query if the API's search semantics differ from
-    expectations. For authoritative CVE data, prefer nvd_cve."""
+    cve_id: accepted for compatibility but NOT used for catalog matching.
+    The InsightVM cloud catalog has no reliable server-side CVE filter and is
+    ~500k+ definitions — client-side scanning is not practical. Use nvd_cve
+    for CVE lookups. Optional query still filters by title CONTAINS when the
+    API accepts it."""
     if err := _need("RAPID7_API_KEY"):
         return err
 
-    page_size = min(limit, RAPID7_MAX_PAGE)
-    params: dict = {"size": page_size, "sort": "severity,DESC"}
-    body: dict = {}
-
     if cve_id:
         cve_id = cve_id.upper().strip()
-        body["vulnerability"] = f"cve_id CONTAINS '{cve_id}'"
-    elif query:
+        return {
+            "query": cve_id,
+            "found": False,
+            "filter_mode": "cve_unsupported",
+            "vulnerabilities": [],
+            "note": (
+                f"cve_id={cve_id} is not searchable on the InsightVM cloud catalog "
+                "(no reliable server-side CVE filter; catalog is 500k+ definitions). "
+                "Use nvd_cve for CVE metadata. Pass query= for Rapid7 title keyword search."
+            ),
+            "suggest": "nvd_cve",
+        }
+
+    page_size = min(max(limit, 100), RAPID7_MAX_PAGE)
+    params: dict = {"size": page_size, "sort": "severity,DESC"}
+    body: dict = {}
+    if query:
         body["vulnerability"] = f"title CONTAINS '{query}'"
 
     data = _safe(_post, f"{_rapid7_base()}/vm/v4/integration/vulnerabilities",
                  headers=_rapid7_headers(), params=params, json=body)
+    if "error" in data and body:
+        data = _safe(_post, f"{_rapid7_base()}/vm/v4/integration/vulnerabilities",
+                     headers=_rapid7_headers(), params=params, json={})
     if "error" in data:
-        # Fallback: try without filter (API may not support query syntax)
-        if body:
-            data = _safe(_post, f"{_rapid7_base()}/vm/v4/integration/vulnerabilities",
-                         headers=_rapid7_headers(), params=params, json={})
-            if "error" in data:
-                return data
-            # Filter client-side by CVE ID
-            vulns = data.get("data", [])
-            if cve_id:
-                vulns = [v for v in vulns if cve_id in [c.upper() for c in (v.get("cves") or [])]]
-            if not vulns:
-                return {
-                    "query": cve_id or query,
-                    "found": False,
-                    "note": "Rapid7 vuln catalog search does not support server-side CVE filtering. "
-                            "Use nvd_cve for authoritative CVE data.",
-                }
-        else:
-            return data
+        return data
 
-    vulns = data.get("data", [])
+    vulns = data.get("data") or []
     meta = data.get("metadata") or {}
 
     return {
-        "query": cve_id or query or "(unfiltered)",
+        "query": query or "(unfiltered)",
         "total": meta.get("totalResources") or meta.get("totalData"),
         "found": len(vulns) > 0,
+        "filter_mode": "server_title" if query else "unfiltered",
         "vulnerabilities": [
             {
                 "id": v.get("id"),

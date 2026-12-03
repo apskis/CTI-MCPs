@@ -1,5 +1,9 @@
 # Implementation brief: Key Vault credential loading for cti-feeds MCP server
 
+Team setup for `your-keyvault-name`, including per-person Shodan, Falcon, and
+Splunk secrets (`KEY_VAULT_USER`), is in the README **Credentials** section.
+This file is the original implementation spec.
+
 Paste this whole file into Cursor's composer (Cmd+I / Ctrl+I) with `server.py`
 and `pyproject.toml` in context. It is written as a spec, not a conversation, so
 Cursor should be able to work through it top to bottom.
@@ -55,8 +59,8 @@ either place fails loudly instead of silently returning nothing.
 SECRET_MAP = {
     "SHODAN_API_KEY":     "shodan-api-key",
     "NVD_API_KEY":        "nvd-api-key",
-    "INTEL471_EMAIL":     "intel471-email",
-    "INTEL471_API_KEY":   "intel471-api-key",
+    "INTEL471_CLIENT_ID":     "intel471-client-id",
+    "INTEL471_CLIENT_SECRET": "intel471-client-secret",
     "CLAROTY_API_TOKEN":  "claroty-api-token",
     "CLAROTY_API_HOST":   "claroty-api-host",
     "RAPID7_API_KEY":     "rapid7-api-key",

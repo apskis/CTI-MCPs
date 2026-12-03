@@ -11,12 +11,20 @@ import os
 import sys
 import subprocess
 
+from vault_names import get_mapped_secret, resolve_key_vault_user
+
 
 def main():
     vault_url = os.environ.get("KEY_VAULT_URL", "").strip()
     if not vault_url:
         print("KEY_VAULT_URL not set, cannot fetch credentials", file=sys.stderr)
         sys.exit(1)
+
+    user, user_err = resolve_key_vault_user()
+    if user_err:
+        print(user_err, file=sys.stderr)
+    elif user:
+        print(f"key vault user: {user}", file=sys.stderr)
 
     auth_header = os.environ.get("AUTH_HEADER", "").strip()
 
@@ -26,19 +34,21 @@ def main():
             from azure.keyvault.secrets import SecretClient
 
             client = SecretClient(vault_url=vault_url, credential=DefaultAzureCredential())
-            secret = client.get_secret("splunk-auth-header")
-            auth_header = secret.value
-            print("Loaded Splunk auth header from vault", file=sys.stderr)
+            auth_header, used = get_mapped_secret(
+                client, "AUTH_HEADER", "splunk-auth-header",
+            )
+            print(f"Loaded Splunk auth header from {used}", file=sys.stderr)
 
         except Exception as e:
             print(f"Key Vault unavailable ({type(e).__name__}), "
                   "cannot load Splunk credentials", file=sys.stderr)
             sys.exit(1)
 
-    sys.exit(subprocess.call([
-        "cmd", "/c", "npx", "-y", "mcp-remote@latest",
-        os.environ.get("SPLUNK_MCP_URL",
-            "https://es.<your-stack>.splunkcloud.com/en-US/splunkd/__raw/services/mcp"),
+    # Windows needs cmd /c to run npx.cmd. Mac and Linux run npx directly.
+    npx = ["cmd", "/c", "npx"] if os.name == "nt" else ["npx"]
+    sys.exit(subprocess.call(npx + [
+        "-y", "mcp-remote@latest",
+        "https://es.<your-stack>.splunkcloud.com/en-US/splunkd/__raw/services/mcp",
         "--header", f"Authorization:{auth_header}",
         "--port", "0",
     ]))

@@ -9,7 +9,7 @@ move to the next step only when the current one succeeds.
 - **OS:** Windows 10/11, PowerShell
 - **Python:** 3.11+ managed with [uv](https://docs.astral.sh/uv/)
 - **AWS auth:** Okta SAML federation (not AWS Identity Center / SSO)
-- **AWS account:** `<your-security-account>` (`<account-id>`)
+- **AWS account:** `<your-security-account>` (<account-id>)
 - **IAM role:** `<your-cybersecurity-role>`
 - **Region:** `us-east-1`
 - **Dependency:** `anthropic[bedrock]` should already be in `pyproject.toml`.
