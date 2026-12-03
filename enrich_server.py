@@ -13,7 +13,7 @@ means it is a lead, not a verdict. Always check the source attribution."""
 import re
 import httpx
 from fastmcp import FastMCP
-from _shared import _env, _need, _safe, _get, _post, MAX_ITEMS, TIMEOUT
+from _shared import _env, _need, _safe, _get, _post, _claroty_base, MAX_ITEMS, TIMEOUT, versioned
 
 mcp = FastMCP("enrich")
 
@@ -87,30 +87,10 @@ def _shodan_enrich(ip: str) -> dict:
 
 
 def _intel471_enrich(indicator: str) -> dict:
-    """Intel 471 indicator lookup — preserves validity window and context."""
-    data = _safe(_get, "https://api.intel471.com/v1/iocs",
-                 params={"ioc": indicator, "count": 10},
-                 auth=(_env("INTEL471_EMAIL"), _env("INTEL471_API_KEY")))
-    if "error" in data:
-        return data
-    out = []
-    for rec in (data.get("iocs") or [])[:10]:
-        d = rec.get("data", rec)
-        links = d.get("links", {})
-        out.append({
-            "value": d.get("value") or d.get("indicator"),
-            "type": d.get("type") or d.get("indicator_type"),
-            "context": d.get("context"),
-            "confidence": d.get("confidence"),
-            "threat_type": links.get("threat", {}).get("type") if isinstance(links.get("threat"), dict) else None,
-            "malware_family": links.get("malwareFamily"),
-            "valid_from": d.get("first_seen") or d.get("valid_from"),
-            "valid_until": d.get("last_seen") or d.get("valid_until"),
-        })
-    return {
-        "total": data.get("iocTotalCount", len(out)),
-        "indicators": out,
-    }
+    """Intel 471 indicator lookup via Verity stream — validity + context."""
+    from intel471_client import fetch_indicators
+    # lookback_days=0: no activity-time lower bound (matches intel471_search_indicators)
+    return fetch_indicators(text_filter=indicator, limit=10, lookback_days=0)
 
 
 def _tq_enrich(value: str) -> dict:
@@ -155,15 +135,21 @@ def _tq_enrich(value: str) -> dict:
 def _claroty_asset_check(ip: str) -> dict:
     """Check if an IP belongs to an OT/IoT asset in Claroty xDome."""
     token = _env("CLAROTY_API_TOKEN")
-    base = _env("CLAROTY_API_HOST") or "https://api.claroty.com"
-    headers = {"Authorization": f"Token {token}", "Accept": "application/json"}
+    base = _claroty_base()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
     body = {
         "limit": 5,
         "offset": 0,
-        "fields": ["asset_id", "device_name", "device_type", "device_category",
-                   "manufacturer", "ip_address", "site_name", "purdue_level",
-                   "risk_score", "criticality"],
-        "filter_by": {"field": "ip_address", "operation": "in", "value": [ip]},
+        "fields": [
+            "asset_id", "device_name", "device_type", "device_category",
+            "manufacturer", "ip_list", "site_name", "purdue_level",
+            "risk_score", "criticality",
+        ],
+        "filter_by": {"field": "ip_list", "operation": "in", "value": [ip]},
     }
     data = _safe(_post, f"{base}/api/v1/devices/", headers=headers, json=body)
     if "error" in data:
@@ -171,28 +157,26 @@ def _claroty_asset_check(ip: str) -> dict:
     devices = data.get("devices") or []
     if not devices:
         return {"matched": False, "note": "IP not found in OT/IoT asset inventory"}
+    # Keep address shaping aligned with claroty_server (lists, no nulls).
+    from claroty_server import _shape_device
+    keep = (
+        "asset_id", "name", "type", "category", "manufacturer",
+        "ip", "mac", "last_known_ip", "ip_is_stale",
+        "site", "purdue", "risk", "criticality",
+    )
+    shaped_devices = []
+    for d in devices[:5]:
+        shaped = _shape_device(d)
+        shaped_devices.append({k: shaped[k] for k in keep if k in shaped})
     return {
         "matched": True,
         "count": len(devices),
-        "devices": [
-            {
-                "asset_id": d.get("asset_id"),
-                "name": d.get("device_name"),
-                "type": d.get("device_type"),
-                "category": d.get("device_category"),
-                "manufacturer": d.get("manufacturer"),
-                "ip": d.get("ip_address"),
-                "site": d.get("site_name"),
-                "purdue": d.get("purdue_level"),
-                "risk": d.get("risk_score"),
-                "criticality": d.get("criticality"),
-            }
-            for d in devices[:5]
-        ],
+        "devices": shaped_devices,
     }
 
 
 @mcp.tool()
+@versioned
 def enrich_indicator(indicator: str) -> dict:
     """Fan out a single observable across configured intel sources.
 
@@ -238,40 +222,53 @@ def enrich_indicator(indicator: str) -> dict:
         "skipped": {},
     }
 
+    def _record(source: str, payload: dict) -> None:
+        """Place successful payloads in sources; move errors to skipped."""
+        if isinstance(payload, dict) and "error" in payload:
+            reason = payload.get("error")
+            detail = payload.get("detail")
+            results["skipped"][source] = (
+                f"{reason}: {detail}" if detail else str(reason)
+            )
+            return
+        results["sources"][source] = payload
+
     # Shodan: IPs only
     if _env("SHODAN_API_KEY"):
         if ioc_type == "ip":
-            results["sources"]["shodan"] = _shodan_enrich(indicator)
+            _record("shodan", _shodan_enrich(indicator))
         else:
             results["skipped"]["shodan"] = f"not applicable for type '{ioc_type}' (IP only)"
     else:
         results["skipped"]["shodan"] = "not configured"
 
     # Intel 471: all types
-    if _env("INTEL471_API_KEY"):
-        results["sources"]["intel471"] = _intel471_enrich(indicator)
+    if _env("INTEL471_CLIENT_ID") and _env("INTEL471_CLIENT_SECRET"):
+        _record("intel471", _intel471_enrich(indicator))
     else:
         results["skipped"]["intel471"] = "not configured"
 
     # ThreatQ: all types
     if _env("TQ_CLIENT_ID"):
-        results["sources"]["threatq"] = _tq_enrich(indicator)
+        _record("threatq", _tq_enrich(indicator))
     else:
         results["skipped"]["threatq"] = "not configured"
 
     # Claroty: IPs only — checks if this is one of our OT/IoT assets
     if _env("CLAROTY_API_TOKEN"):
         if ioc_type == "ip":
-            results["sources"]["claroty"] = _claroty_asset_check(indicator)
+            _record("claroty", _claroty_asset_check(indicator))
         else:
             results["skipped"]["claroty"] = f"not applicable for type '{ioc_type}' (IP only)"
     else:
         results["skipped"]["claroty"] = "not configured"
 
-    if not results["sources"]:
+    if not results["sources"] and all(
+        v == "not configured" for v in results["skipped"].values()
+    ):
         return {"error": "no intel sources configured; set KEY_VAULT_URL or credential env vars"}
 
-    # Remove skipped if empty (all sources queried)
+    # Remove skipped if empty (all sources queried successfully)
     if not results["skipped"]:
         del results["skipped"]
 

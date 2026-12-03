@@ -7,7 +7,7 @@ support vendor/product filtering server-side. Filters are applied client-side.
 from typing import Optional
 
 from fastmcp import FastMCP
-from _shared import _env, _need, _safe, _get, MAX_ITEMS
+from _shared import _env, _need, _safe, _get, versioned
 
 mcp = FastMCP("ics-advisories")
 
@@ -25,6 +25,7 @@ def _ics_url(path: str) -> str:
 
 
 @mcp.tool()
+@versioned
 def ics_advisories(vendor: str = "", product: str = "", limit: int = 25) -> dict:
     """Get ICS-CERT advisories for industrial control system vulnerabilities.
     Optionally filter by vendor or product name (case-insensitive, client-side).
@@ -52,6 +53,7 @@ def ics_advisories(vendor: str = "", product: str = "", limit: int = 25) -> dict
 
 
 @mcp.tool()
+@versioned
 def ics_vendors() -> dict:
     """List all ICS vendors tracked in the advisory database. Use to find the
     correct vendor name for filtering advisories."""
@@ -64,6 +66,7 @@ def ics_vendors() -> dict:
 
 
 @mcp.tool()
+@versioned
 def ics_products(vendor: str = "") -> dict:
     """List ICS products in the advisory database. Optionally filter by vendor
     name (case-insensitive, client-side). Use to identify which products are

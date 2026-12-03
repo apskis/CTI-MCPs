@@ -1,8 +1,8 @@
-# threatpipe
+# CTI-MCPs
 
 **Threat intelligence tools for Claude Desktop.**
 
-threatpipe gives Claude direct access to your security team's threat intelligence
+CTI-MCPs gives Claude direct access to your security team's threat intelligence
 platforms — Shodan, NVD, Intel 471, Claroty xDome, Rapid7, Splunk ES, CrowdStrike
 Falcon, ThreatQ, and ICS-CERT — through the Model Context Protocol (MCP). Instead
 of context-switching between a dozen browser tabs, you ask Claude a question and it
@@ -15,7 +15,7 @@ hit your OT estate, pulling IOCs from a report and running them through enrichme
 or triaging alerts across multiple vendor portals. Each lookup is 30 seconds of
 clicking but only 2 seconds of actual thinking.
 
-threatpipe eliminates the clicking. Claude can now:
+CTI-MCPs eliminates the clicking. Claude can now:
 
 - Look up a CVE across NVD, Claroty, and Rapid7 in one prompt
 - Enrich indicators (IPs, domains, hashes) against multiple sources
@@ -66,8 +66,8 @@ actually adds value.
 
 ```powershell
 cd C:\Users\<user>\projects
-git clone <repo-url> threatpipe
-cd threatpipe
+git clone <repo-url> CTI-MCPs
+cd CTI-MCPs
 uv sync
 ```
 
@@ -81,7 +81,7 @@ The config file lives at:
 
 Copy the MCP server entries from `claude_desktop_config.reference.json` in this
 repo into your config file's `"mcpServers"` block. Adjust the `--directory` path
-if you cloned somewhere other than `C:\Users\<user>\projects\threatpipe`.
+if you cloned somewhere other than `C:\Users\<user>\projects\CTI-MCPs`.
 
 After editing, fully quit Claude Desktop (right-click tray icon > Quit), then
 relaunch.
@@ -203,7 +203,7 @@ to assess severity and scope before checking internal exposure.
 
 **Server:** `intel471_server.py` | **Tools:** `intel471_search_indicators`, `intel471_reports`, `intel471_alerts`
 
-Queries Intel 471's adversary intelligence platform. Use for underground threat
+Queries Intel 471's Verity471 adversary intelligence platform. Use for underground threat
 actor tracking: searching for IOCs observed in criminal forums, reading finished
 intelligence reports on threat groups, and reviewing priority alerts. Answers
 questions like "has this hash been discussed in underground markets?" or "what
@@ -294,6 +294,35 @@ incident triage.
 
 ---
 
+### umbrella — DNS and domain reputation (Cisco Umbrella Investigate)
+
+**Server:** `umbrella_server.py` | **Tools:** `umbrella_categorize`, `umbrella_security`, `umbrella_risk_score`, `umbrella_subdomains`
+
+Queries Cisco Umbrella Investigate for DNS layer intelligence on a domain: its
+content and security categories, the security scores behind a verdict, an
+overall risk score, and known subdomains. Use it when a domain surfaces in a
+report or an alert and the question is what the resolver already knows about it
+before anyone visits it. Passive DNS and subdomain enumeration also support
+infrastructure pivoting from one known bad domain to the rest of a cluster.
+
+---
+
+### urlscan — Page behaviour and phishing kit analysis
+
+**Server:** `urlscan_server.py` | **Tools:** `urlscan_search`, `urlscan_result`, `urlscan_response`, `urlscan_submit`
+
+Reads urlscan.io. `urlscan_search` finds existing public scans of a domain,
+IP, hash or page structure; `urlscan_result` returns one scan's verdicts,
+requests and page metadata; `urlscan_response` fetches a captured response body
+with a per request hash, which is what makes source level review of a phishing
+kit possible without ever visiting the live page. `urlscan_submit` runs a fresh
+scan and defaults to private visibility.
+
+**Submit carefully.** A public submission is visible to everyone, including the
+operator of the page being scanned. Search first, and submit nothing internal.
+
+---
+
 ## Credentials
 
 All credentials resolve from **Azure Key Vault** at startup. Nothing is stored on
@@ -319,8 +348,8 @@ Resolution order:
 |---|---|
 | `SHODAN_API_KEY` | `shodan-api-key` |
 | `NVD_API_KEY` | `nvd-api-key` |
-| `INTEL471_EMAIL` | `intel471-email` |
-| `INTEL471_API_KEY` | `intel471-api-key` |
+| `INTEL471_CLIENT_ID` | `intel471-client-id` |
+| `INTEL471_CLIENT_SECRET` | `intel471-client-secret` |
 | `CLAROTY_API_TOKEN` | `claroty-api-token` |
 | `CLAROTY_API_HOST` | `claroty-api-host` |
 | `RAPID7_API_KEY` | `rapid7-api-key` |
@@ -337,6 +366,10 @@ Resolution order:
 | `FALCON_CLIENT_SECRET` | `falcon-client-secret` |
 | `FALCON_BASE_URL` | `falcon-base-url` |
 | `AUTH_HEADER` | `splunk-auth-header` |
+| `UMBRELLA_INVESTIGATE_TOKEN` | `umbrella-investigate-token` |
+| `UMBRELLA_API_KEY` | `umbrella-api-key` |
+| `UMBRELLA_API_SECRET` | `umbrella-api-secret` |
+| `URLSCAN_API_KEY` | `urlscan-api-key` |
 
 ---
 
@@ -349,7 +382,7 @@ No credentials on disk. Each server entry looks like:
 ```json
 "shodan": {
   "command": "cmd",
-  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\threatpipe", "shodan_server.py"],
+  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\CTI-MCPs", "shodan_server.py"],
   "env": { "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/" }
 }
 ```
@@ -364,7 +397,7 @@ See `claude_desktop_config.reference.json` for the full config with all servers.
 ```json
 "shodan": {
   "command": "cmd",
-  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\threatpipe", "--env-file", ".env", "shodan_server.py"]
+  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\CTI-MCPs", "--env-file", ".env", "shodan_server.py"]
 }
 ```
 
@@ -383,7 +416,7 @@ key for testing without touching the vault.
 Verify all vendors are reachable:
 
 ```powershell
-cd C:\Users\<user>\projects\threatpipe
+cd C:\Users\<user>\projects\CTI-MCPs
 $env:KEY_VAULT_URL = "https://your-keyvault-name.vault.azure.net/"
 uv run test_connections.py
 ```

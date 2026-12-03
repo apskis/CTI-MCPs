@@ -24,6 +24,8 @@ from typing import Any, Optional
 import httpx
 from fastmcp import FastMCP
 
+from vault_names import get_mapped_secret, resolve_key_vault_user
+
 # ---------------------------------------------------------------------------
 # Logging — stderr only. stdout is the MCP JSON-RPC transport.
 # ---------------------------------------------------------------------------
@@ -42,8 +44,8 @@ log = logging.getLogger("cti-feeds")
 SECRET_MAP = {
     "SHODAN_API_KEY":     "shodan-api-key",
     "NVD_API_KEY":        "nvd-api-key",
-    "INTEL471_EMAIL":     "intel471-email",
-    "INTEL471_API_KEY":   "intel471-api-key",
+    "INTEL471_CLIENT_ID":     "intel471-client-id",
+    "INTEL471_CLIENT_SECRET": "intel471-client-secret",
     "CLAROTY_API_TOKEN":  "claroty-api-token",
     "CLAROTY_API_HOST":   "claroty-api-host",
     "RAPID7_API_KEY":     "rapid7-api-key",
@@ -56,6 +58,9 @@ SECRET_MAP = {
     "TQ_URL":             "threatq-url",
     "TQ_CLIENT_ID":       "threatq-client-id",
     "TQ_CLIENT_SECRET":   "threatq-client-secret",
+    "UMBRELLA_API_KEY":            "umbrella-api-key",
+    "UMBRELLA_API_SECRET":         "umbrella-api-secret",
+    "UMBRELLA_INVESTIGATE_TOKEN":  "umbrella-investigate-token",
 }
 
 _SECRETS: dict[str, str] = {}
@@ -67,6 +72,11 @@ def _load_secrets() -> None:
     if not vault_url:
         log.info("KEY_VAULT_URL not set; using environment variables only")
         return
+    user, user_err = resolve_key_vault_user()
+    if user_err:
+        log.warning("%s", user_err)
+    elif user:
+        log.info("key vault user: %s", user)
     try:
         from azure.identity import DefaultAzureCredential
         from azure.keyvault.secrets import SecretClient
@@ -77,8 +87,11 @@ def _load_secrets() -> None:
         found, missing = 0, []
         for env_name, secret_name in SECRET_MAP.items():
             try:
-                _SECRETS[env_name] = client.get_secret(secret_name).value
+                value, used = get_mapped_secret(client, env_name, secret_name)
+                _SECRETS[env_name] = value
                 found += 1
+                if used != secret_name:
+                    log.info("using personal secret %s for %s", used, env_name)
             except ResourceNotFoundError:
                 missing.append(env_name)
                 log.debug("secret not found: %s", secret_name)
@@ -299,15 +312,8 @@ def nvd_search(keyword: str, last_days: int = 0, limit: int = 10) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Intel 471  (Titan API, HTTP Basic: email + API key)
+# Intel 471  (Verity471 API, HTTP Basic: client ID + client secret)
 # ---------------------------------------------------------------------------
-
-INTEL471_BASE = "https://api.intel471.com/v1"
-
-
-def _i471_auth():
-    return (_env("INTEL471_EMAIL"), _env("INTEL471_API_KEY"))
-
 
 @mcp.tool()
 def intel471_search_indicators(indicator: str, limit: int = 10) -> dict:
@@ -315,83 +321,32 @@ def intel471_search_indicators(indicator: str, limit: int = 10) -> dict:
     intelligence. Returns confidence, associated malware family, threat type,
     and validity window. Use this to establish whether an observable is tied to
     known criminal infrastructure."""
-    if err := _need("INTEL471_EMAIL", "INTEL471_API_KEY"):
+    from intel471_client import creds_needed, fetch_indicators
+    if err := creds_needed():
         return err
-    data = _safe(_get, f"{INTEL471_BASE}/indicators",
-                 params={"indicator": indicator, "count": min(limit, MAX_ITEMS)},
-                 auth=_i471_auth())
-    if "error" in data:
-        return data
-    out = []
-    for rec in (data.get("indicators") or [])[:limit]:
-        d = rec.get("data", {})
-        out.append({
-            "value": (d.get("indicator_data") or {}).get("value"),
-            "type": d.get("indicator_type"),
-            "confidence": d.get("confidence"),
-            "threat_type": (d.get("threat") or {}).get("type"),
-            "malware_family": (d.get("threat") or {}).get("data", {}).get("family"),
-            "valid_from": d.get("valid_from"),
-            "valid_until": d.get("valid_until"),
-            "context": (d.get("context") or {}).get("description", "")[:300],
-        })
-    return {"total": data.get("indicatorTotalCount"), "indicators": out}
+    return fetch_indicators(text_filter=indicator, limit=min(limit, MAX_ITEMS))
 
 
 @mcp.tool()
 def intel471_reports(query: str, limit: int = 5) -> dict:
     """Free text search across Intel 471 finished intelligence reports
-    (actor profiles, breach alerts, underground activity). Returns titles,
-    dates, and summaries rather than full report bodies. Use when you need
-    adversary context or want to check coverage on a campaign or actor."""
-    if err := _need("INTEL471_EMAIL", "INTEL471_API_KEY"):
+    (spot, malware, and info streams). Returns titles, dates, and summaries.
+    Use when you need adversary context or want to check coverage on a
+    campaign or actor."""
+    from intel471_client import creds_needed, fetch_reports
+    if err := creds_needed():
         return err
-    data = _safe(_get, f"{INTEL471_BASE}/reports",
-                 params={"report": query, "count": min(limit, MAX_ITEMS)},
-                 auth=_i471_auth())
-    if "error" in data:
-        return data
-    return {
-        "total": data.get("reportTotalCount"),
-        "reports": [
-            {
-                "uid": r.get("uid"),
-                "title": r.get("subject"),
-                "created": r.get("created"),
-                "classification": (r.get("classification") or {}).get("intelRequirements"),
-                "summary": (r.get("executiveSummary") or "")[:600],
-                "actors": [a.get("handle") for a in (r.get("actorSubjectOfReport") or [])][:10],
-                "entities": [e.get("value") for e in (r.get("entities") or [])][:20],
-            }
-            for r in (data.get("reports") or [])[:limit]
-        ],
-    }
+    return fetch_reports(query=query, limit=min(limit, MAX_ITEMS))
 
 
 @mcp.tool()
 def intel471_alerts(limit: int = 20) -> dict:
-    """Retrieve recent Intel 471 Watcher alerts for the tenant's monitored
-    assets, actors, and keywords. Use for a daily sweep of what Intel 471
-    flagged against our watchlists."""
-    if err := _need("INTEL471_EMAIL", "INTEL471_API_KEY"):
+    """Retrieve recent Intel 471 breach alerts (Verity breach-alert stream).
+    Use for a daily sweep of compromise activity Intel 471 flagged."""
+    from intel471_client import creds_needed, fetch_breach_alerts
+    if err := creds_needed():
         return err
-    data = _safe(_get, f"{INTEL471_BASE}/alerts",
-                 params={"count": min(limit, MAX_ITEMS)}, auth=_i471_auth())
-    if "error" in data:
-        return data
-    return {
-        "alerts": [
-            {
-                "uid": a.get("uid"),
-                "created": a.get("foundTime"),
-                "watcher": (a.get("watcherGroup") or {}).get("name"),
-                "type": a.get("entityType"),
-                "title": (a.get("entity") or {}).get("data", {}).get("subject")
-                         or (a.get("entity") or {}).get("uid"),
-            }
-            for a in (data.get("alerts") or [])[:limit]
-        ]
-    }
+    return fetch_breach_alerts(limit=min(limit, MAX_ITEMS))
 
 
 # ---------------------------------------------------------------------------
@@ -399,13 +354,22 @@ def intel471_alerts(limit: int = 20) -> dict:
 # ---------------------------------------------------------------------------
 
 def _claroty_base() -> str:
-    return _env("CLAROTY_API_HOST") or "https://api.claroty.com"
+    """Prefer regional API host; dashboard URLs return HTML 403."""
+    host = (_env("CLAROTY_API_HOST") or "https://api.claroty.com").rstrip("/")
+    if ".dashboard.claroty.com" in host:
+        log.warning(
+            "CLAROTY_API_HOST is a dashboard URL (%s); using https://api.claroty.com",
+            host,
+        )
+        return "https://api.claroty.com"
+    return host
 
 
 def _claroty_headers() -> dict:
     return {
         "Authorization": f"Bearer {_env('CLAROTY_API_TOKEN')}",
         "Content-Type": "application/json",
+        "Accept": "application/json",
     }
 
 
@@ -417,10 +381,23 @@ def claroty_devices(search: str = "", limit: int = 20) -> dict:
     cyber-physical assets an advisory or campaign actually touches."""
     if err := _need("CLAROTY_API_TOKEN"):
         return err
-    body: dict = {"limit": min(limit, MAX_ITEMS), "offset": 0, "include_count": True}
+    fields = [
+        "asset_id", "device_name", "device_type", "device_category",
+        "manufacturer", "model", "os_name", "ip_list", "mac_list",
+        "site_name", "purdue_level", "risk_score",
+    ]
+    body: dict = {
+        "limit": min(limit, MAX_ITEMS), "offset": 0,
+        "fields": fields, "include_count": True,
+    }
     if search:
-        body["filter_by"] = {"search": search}
-    data = _safe(_post, f"{_claroty_base()}/api/v1/devices",
+        if search.count(".") == 3 and all(p.isdigit() for p in search.split(".")):
+            body["filter_by"] = {"field": "ip_list", "operation": "in", "value": [search]}
+        else:
+            body["filter_by"] = {
+                "field": "device_name", "operation": "contains", "value": search,
+            }
+    data = _safe(_post, f"{_claroty_base()}/api/v1/devices/",
                  headers=_claroty_headers(), json=body)
     if "error" in data:
         return data
@@ -428,13 +405,13 @@ def claroty_devices(search: str = "", limit: int = 20) -> dict:
         "count": data.get("count"),
         "devices": [
             {
-                "id": d.get("id"),
+                "id": d.get("asset_id") or d.get("id"),
                 "name": d.get("device_name") or d.get("hostname"),
                 "ip": d.get("ip_list") or d.get("ip"),
                 "mac": d.get("mac_list"),
-                "vendor": d.get("vendor"),
+                "vendor": d.get("manufacturer") or d.get("vendor"),
                 "model": d.get("model"),
-                "os": d.get("os_category") or d.get("operating_system"),
+                "os": d.get("os_name") or d.get("os_category"),
                 "type": d.get("device_type") or d.get("device_category"),
                 "site": d.get("site_name"),
                 "purdue": d.get("purdue_level"),
@@ -454,10 +431,24 @@ def claroty_vulnerabilities(cve_id: str = "", limit: int = 20) -> dict:
     asset counts rather than a guess."""
     if err := _need("CLAROTY_API_TOKEN"):
         return err
-    body: dict = {"limit": min(limit, MAX_ITEMS), "offset": 0, "include_count": True}
     if cve_id:
-        body["filter_by"] = {"cve_id": [cve_id]}
-    data = _safe(_post, f"{_claroty_base()}/api/v1/vulnerabilities",
+        cve_id = cve_id.upper().strip()
+    fields = [
+        "id", "name", "cve_ids", "cvss_v3_score", "description", "published_date",
+        "affected_devices_count", "adjusted_vulnerability_score",
+        "adjusted_vulnerability_score_level", "source_name", "sources", "source_url",
+    ]
+    body: dict = {
+        "limit": min(limit, MAX_ITEMS), "offset": 0,
+        "fields": fields, "include_count": True,
+    }
+    if cve_id:
+        body["filter_by"] = {"field": "cve_ids", "operation": "in", "value": [cve_id]}
+    else:
+        body["filter_by"] = {
+            "field": "affected_devices_count", "operation": "greater", "value": 0,
+        }
+    data = _safe(_post, f"{_claroty_base()}/api/v1/vulnerabilities/",
                  headers=_claroty_headers(), json=body)
     if "error" in data:
         return data
@@ -465,11 +456,13 @@ def claroty_vulnerabilities(cve_id: str = "", limit: int = 20) -> dict:
         "count": data.get("count"),
         "vulnerabilities": [
             {
-                "cve": v.get("cve_id"),
-                "severity": v.get("cvss_v3_severity") or v.get("severity"),
-                "score": v.get("cvss_v3_score") or v.get("cvss_score"),
-                "affected_devices": v.get("num_of_devices") or v.get("affected_devices"),
-                "vendor": v.get("vendor"),
+                "id": v.get("id"),
+                "name": v.get("name"),
+                "cve": v.get("cve_ids") or v.get("cve_id"),
+                "severity": v.get("adjusted_vulnerability_score_level") or v.get("severity"),
+                "score": v.get("adjusted_vulnerability_score") or v.get("cvss_v3_score"),
+                "affected_devices": v.get("affected_devices_count") or v.get("num_of_devices"),
+                "source": v.get("source_name") or v.get("source_url"),
                 "published": v.get("published_date"),
                 "description": (v.get("description") or "")[:400],
             }
@@ -601,7 +594,7 @@ def enrich_indicator(indicator: str) -> dict:
 
     if _env("SHODAN_API_KEY") and is_ip:
         results["sources"]["shodan"] = shodan_host(indicator)
-    if _env("INTEL471_API_KEY"):
+    if _env("INTEL471_CLIENT_ID") and _env("INTEL471_CLIENT_SECRET"):
         results["sources"]["intel471"] = intel471_search_indicators(indicator, limit=5)
     if _env("HISAC_API_KEY"):
         results["sources"]["hisac"] = hisac_search(indicator, limit=5)

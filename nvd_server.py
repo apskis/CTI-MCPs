@@ -7,7 +7,7 @@ CISA KEV status, CPE affected product data, and paginated search.
 from datetime import datetime, timedelta, timezone
 
 from fastmcp import FastMCP
-from _shared import _env, _need, _safe, _get, MAX_ITEMS
+from _shared import _env, _need, _safe, _get, MAX_ITEMS, versioned
 
 mcp = FastMCP("nvd")
 
@@ -126,6 +126,7 @@ def _shape_cve(item: dict, full: bool = False) -> dict:
 
 
 @mcp.tool()
+@versioned
 def nvd_cve(cve_id: str) -> dict:
     """Get authoritative NVD detail for one CVE: CVSS v4/v3.1 score and vector,
     CISA KEV exploitation status, CWE mapping, affected CPE products/versions,
@@ -141,6 +142,7 @@ def nvd_cve(cve_id: str) -> dict:
 
 
 @mcp.tool()
+@versioned
 def nvd_search(
     keyword: str,
     last_days: int = 0,

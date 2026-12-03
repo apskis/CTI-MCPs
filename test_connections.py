@@ -13,7 +13,7 @@ import os
 # Ensure _shared.py is importable from this directory
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from _shared import _env, _get, _safe, log
+from _shared import _env, _get, _safe, _claroty_base, log
 
 
 def test_shodan():
@@ -41,37 +41,54 @@ def test_nvd():
 
 
 def test_intel471():
-    """Intel 471 test: auth check via indicators endpoint with dummy query."""
-    email = _env("INTEL471_EMAIL")
-    key = _env("INTEL471_API_KEY")
-    if not email or not key:
+    """Intel 471 Verity test: one-page indicators stream (threat_type=malware)."""
+    from intel471_client import (
+        STREAM_INDICATORS,
+        creds_needed,
+        lookback_ms,
+        probe_stream,
+    )
+    if err := creds_needed():
         return "SKIP", "no credential"
-    data = _safe(_get, "https://api.intel471.com/v1/indicators",
-                 params={"indicator": "8.8.8.8", "count": 1},
-                 auth=(email, key))
-    if "error" in data:
-        detail = data.get("detail", data.get("error", ""))
-        if "401" in str(detail) or "403" in str(detail):
-            return "FAIL", f"auth rejected: {detail[:200]}"
-        return "WARN", f"request issue: {detail[:200]}"
-    return "PASS", f"indicatorTotalCount={data.get('indicatorTotalCount', '?')}"
+    result = probe_stream(
+        STREAM_INDICATORS,
+        size=1,
+        from_ms=lookback_ms(1),
+        extra={"threat_type": "malware"},
+    )
+    if not result.get("ok"):
+        detail = result.get("detail", "")
+        status = result.get("status", 0)
+        if status in (401, 403):
+            return "FAIL", f"auth rejected: HTTP {status}"
+        return "WARN", f"HTTP {status}: {detail[:200]}"
+    return "PASS", f"HTTP 200, count={result.get('count', '?')}, keys={result.get('sample_keys', [])[:6]}"
 
 
 def test_claroty():
-    """Claroty xDome test: fetch one device."""
+    """Claroty xDome test: fetch one device (OpenAPI POST /api/v1/devices/)."""
     token = _env("CLAROTY_API_TOKEN")
     if not token:
         return "SKIP", "no credential"
-    host = _env("CLAROTY_API_HOST") or "https://api.claroty.com"
+    host = _claroty_base()
     import httpx
     from _shared import TIMEOUT
     try:
         with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
-            r = c.post(f"{host}/api/v1/devices",
-                       headers={"Authorization": f"Bearer {token}",
-                                "Content-Type": "application/json"},
-                       json={"limit": 1, "offset": 0,
-                             "fields": ["asset_id", "device_name", "risk_score"]})
+            r = c.post(
+                f"{host}/api/v1/devices/",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                json={
+                    "limit": 1,
+                    "offset": 0,
+                    "fields": ["asset_id", "device_name", "risk_score", "ip_list"],
+                    "include_count": True,
+                },
+            )
             if r.status_code == 200:
                 return "PASS", f"HTTP 200, got device data"
             return "FAIL", f"HTTP {r.status_code}: {r.text[:200]}"
@@ -121,6 +138,52 @@ def test_ics():
         return "FAIL", str(e)[:200]
 
 
+def test_umbrella():
+    """Cisco Umbrella: prefer Investigate token; else OAuth → categorize."""
+    inv = _env("UMBRELLA_INVESTIGATE_TOKEN")
+    key = _env("UMBRELLA_API_KEY")
+    secret = _env("UMBRELLA_API_SECRET")
+    if not inv and not (key and secret):
+        return "SKIP", "no credential"
+    import httpx
+    from _shared import TIMEOUT
+    try:
+        with httpx.Client(timeout=TIMEOUT) as c:
+            if inv:
+                r = c.get(
+                    "https://investigate.api.umbrella.com/domains/categorization/example.com",
+                    headers={"Authorization": f"Bearer {inv}", "Accept": "application/json"},
+                )
+                if r.status_code == 200:
+                    return "PASS", "investigate token ok, categorize example.com HTTP 200"
+                if r.status_code in (401, 403):
+                    return "FAIL", f"investigate token HTTP {r.status_code}"
+                return "WARN", f"investigate HTTP {r.status_code}: {r.text[:150]}"
+
+            r = c.post(
+                "https://api.umbrella.com/auth/v2/token",
+                auth=(key, secret),
+                data={"grant_type": "client_credentials"},
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            if r.status_code != 200:
+                return "FAIL", f"token HTTP {r.status_code}: {r.text[:150]}"
+            token = r.json().get("access_token")
+            if not token:
+                return "FAIL", "token response missing access_token"
+            r2 = c.get(
+                "https://api.umbrella.com/investigate/v2/domains/categorization/example.com",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            )
+            if r2.status_code == 200:
+                return "PASS", "oauth ok, categorize example.com HTTP 200"
+            if r2.status_code in (401, 403):
+                return "FAIL", f"investigate HTTP {r2.status_code}: check key scopes (investigate:read)"
+            return "WARN", f"investigate HTTP {r2.status_code}: {r2.text[:150]}"
+    except Exception as e:
+        return "FAIL", str(e)[:200]
+
+
 def test_hisac():
     """Health-ISAC via ThreatQuotient: authenticate and query indicators."""
     tq_url = _env("TQ_URL")
@@ -148,6 +211,23 @@ def test_hisac():
         return "FAIL", str(e)[:200]
 
 
+def test_urlscan():
+    """urlscan.io test: search a well-known domain (read-only)."""
+    key = _env("URLSCAN_API_KEY")
+    if not key:
+        return "SKIP", "no credential"
+    data = _safe(
+        _get,
+        "https://urlscan.io/api/v1/search/",
+        headers={"API-Key": key, "Accept": "application/json"},
+        params={"q": "domain:example.com", "size": 1},
+    )
+    if "error" in data:
+        return "FAIL", data.get("detail", data.get("error"))
+    total = data.get("total", 0)
+    return "PASS", f"search ok, total={total}"
+
+
 TESTS = [
     ("Shodan", test_shodan),
     ("NVD", test_nvd),
@@ -155,7 +235,9 @@ TESTS = [
     ("Claroty xDome", test_claroty),
     ("Rapid7 InsightVM", test_rapid7),
     ("RapidAPI ICS", test_ics),
+    ("Cisco Umbrella", test_umbrella),
     ("Health-ISAC", test_hisac),
+    ("urlscan.io", test_urlscan),
 ]
 
 
