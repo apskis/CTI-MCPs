@@ -6,7 +6,7 @@ and infrastructure discovery.
 Known API tier limitations:
 - vuln: filter requires Academic/Small Business API or higher
 - has_vuln:true silently returns unfiltered results on lower tiers
-- Commas inside quoted filter values (e.g. org:"ILLUMINA, INC.") silently
+- Commas inside quoted filter values (e.g. org:"EXAMPLE CORP") silently
   void the filter. Use unquoted single-token values instead (org:your organization).
 """
 
@@ -108,7 +108,7 @@ def shodan_search(query: str, limit: int = 25, page: int = 1) -> dict:
 
     IMPORTANT query syntax notes:
     - Commas inside quoted values silently break filters. Use unquoted single
-      tokens instead: org:your organization (not org:"ILLUMINA, INC.")
+      tokens instead: org:your-org-name (not org:"EXAMPLE CORP")
     - has_vuln:true may not work on all API tiers (silently returns junk)
     - vuln:CVE-xxx requires Academic/Small Business API tier or higher
     - Multi-filter AND works: product:Jenkins country:CN
