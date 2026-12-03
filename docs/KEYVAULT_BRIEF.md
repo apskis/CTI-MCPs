@@ -201,19 +201,12 @@ of them should stop the server from starting.
 
 ## Also update
 
-**`.env.example`** — replace the credential list with:
+**`SECRET_MAP` in `_shared.py`** — add the environment variable name and the
+vault secret name it resolves from. That map is the credential list; there is
+no credential file to keep in step with it.
 
-```
-# Preferred: pull credentials from Azure Key Vault.
-# Run `az login` first so DefaultAzureCredential can authenticate.
-KEY_VAULT_URL=https://<vault-name>.vault.azure.net/
-
-# Any variable set here overrides the vault value for that one credential.
-# Leave blank when using Key Vault.
-```
-
-Keep the full variable list below that, commented out, so the fallback path is
-still documented.
+`KEY_VAULT_URL` is the one value a server needs handed to it directly, and it
+belongs in the `env` block of the Claude Desktop entry, not in a file on disk.
 
 **`README.md`** — add a short "Credentials" section covering the resolution
 order, the `az login` prerequisite, and the secret name mapping table.

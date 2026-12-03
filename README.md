@@ -389,25 +389,21 @@ No credentials on disk. Each server entry looks like:
 
 See `claude_desktop_config.reference.json` for the full config with all servers.
 
-### Option B: Environment file (offline/no Azure access)
+### Option B: A single override, in the process environment
 
-1. Copy `.env.example` to `.env` and fill in your credentials
-2. Add `--env-file` to each server's args:
+There is deliberately no credential file. Secrets live in the vault, and the
+only supported way around it is a process environment variable, which a server
+reads in preference to the vault value for that one credential:
 
-```json
-"shodan": {
-  "command": "cmd",
-  "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\CTI-MCPs", "--env-file", ".env", "shodan_server.py"]
-}
+```powershell
+$env:SHODAN_API_KEY = "..."    # this shell only; nothing written to disk
+uv run --directory C:\Users\<user>\projects\CTI-MCPs shodan_server.py
 ```
 
-Keep `.env` out of version control — it is already in `.gitignore`.
-
-### Option C: Hybrid (Key Vault + local overrides)
-
-Set `KEY_VAULT_URL` in `env` and also pass `--env-file`. Any variable in the
-`.env` file takes priority over the vault value, letting you override a single
-key for testing without touching the vault.
+Use it to test one key without touching the vault. It lasts as long as the
+shell does. Do not add a `.env` file to carry these instead: a credential file
+is the thing this design is avoiding, and `.env` stays in `.gitignore` so an
+accidental one is never committed.
 
 ---
 
@@ -480,5 +476,5 @@ affecting the others.
 2. Import from `_shared.py` for credential resolution and HTTP helpers
 3. Add the server to `claude_desktop_config.reference.json`
 4. Add the vendor's secrets to `SECRET_MAP` in `_shared.py`
-5. Update `.env.example` with the new variables
+5. Add the vendor's secrets to the Key Vault, named as `SECRET_MAP` expects
 6. Add a connectivity check to `test_connections.py`
