@@ -193,7 +193,8 @@
         "hybridanalysis_server.py"
       ],
       "env": {
-        "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
+        "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/",
+        "FASTMCP_SHOW_SERVER_BANNER": "false"
       }
     }
   }

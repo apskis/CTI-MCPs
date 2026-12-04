@@ -27,6 +27,15 @@ logging.basicConfig(
     format="%(levelname)s %(name)s: %(message)s",
 )
 log = logging.getLogger("cti-feeds")
+# Azure/httpx HTTP dumps drown MCP startup logs and slow Claude Desktop connect.
+for _noisy in (
+    "azure",
+    "azure.identity",
+    "azure.core.pipeline.policies.http_logging_policy",
+    "httpx",
+    "httpcore",
+):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 # ---------------------------------------------------------------------------
 # Build stamp — stamped onto every MCP tool response so clients can confirm

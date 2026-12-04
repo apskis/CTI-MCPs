@@ -6,6 +6,11 @@ Base: https://hybrid-analysis.com/api/v2
 Auth: api-key header. User-Agent must be \"Falcon Sandbox\".
 """
 
+import os
+
+# Keep FastMCP's startup banner off stdout/stderr noise in Claude Desktop.
+os.environ.setdefault("FASTMCP_SHOW_SERVER_BANNER", "false")
+
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -13,7 +18,7 @@ import httpx
 from fastmcp import FastMCP
 from _shared import TIMEOUT, _env, _need, MAX_ITEMS, versioned
 
-mcp = FastMCP("hybridanalysis")
+mcp = FastMCP("hybrid-analysis")
 
 _DEFAULT_API = "https://hybrid-analysis.com/api/v2"
 # API rejects requests without this exact User-Agent.
