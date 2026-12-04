@@ -167,6 +167,20 @@
       "env": {
         "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
       }
+    },
+    "joesandbox": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "uv",
+        "run",
+        "--directory",
+        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "joesandbox_server.py"
+      ],
+      "env": {
+        "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
+      }
     }
   }
 }

@@ -95,6 +95,8 @@ SECRET_MAP = {
     "UMBRELLA_API_SECRET":         "umbrella-api-secret",
     "UMBRELLA_INVESTIGATE_TOKEN":  "umbrella-investigate-token",
     "URLSCAN_API_KEY":             "urlscan-api-key",
+    "JOESANDBOX_API_KEY":          "joesandbox-api-key",
+    "JOESANDBOX_API_URL":          "joesandbox-api-url",
 }
 
 _SECRETS: dict[str, str] = {}
