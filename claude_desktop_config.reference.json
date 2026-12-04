@@ -182,7 +182,7 @@
         "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
       }
     },
-    "hybridanalysis": {
+    "hybrid-analysis": {
       "command": "cmd",
       "args": [
         "/c",
