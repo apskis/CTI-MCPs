@@ -13,7 +13,7 @@ import os
 # Ensure _shared.py is importable from this directory
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from _shared import _env, _get, _safe, _claroty_base, log
+from _shared import _env, _get, _post, _safe, _claroty_base, log
 
 
 def test_shodan():
@@ -228,6 +228,24 @@ def test_urlscan():
     return "PASS", f"search ok, total={total}"
 
 
+def test_joesandbox():
+    """Joe Sandbox Cloud: check server online (read-only)."""
+    key = _env("JOESANDBOX_API_KEY")
+    if not key:
+        return "SKIP", "no credential"
+    base = (_env("JOESANDBOX_API_URL") or "https://www.joesandbox.com/api").rstrip("/")
+    data = _safe(
+        _post,
+        f"{base}/v2/server/online",
+        data={"apikey": key},
+        headers={"Accept": "application/json", "User-Agent": "CTI-MCPs-test/1.0"},
+    )
+    if isinstance(data, dict) and data.get("error"):
+        return "FAIL", data.get("detail", data.get("error"))
+    online = data.get("data", data) if isinstance(data, dict) else data
+    return "PASS", f"online={online}"
+
+
 TESTS = [
     ("Shodan", test_shodan),
     ("NVD", test_nvd),
@@ -238,6 +256,7 @@ TESTS = [
     ("Cisco Umbrella", test_umbrella),
     ("Health-ISAC", test_hisac),
     ("urlscan.io", test_urlscan),
+    ("Joe Sandbox", test_joesandbox),
 ]
 
 
