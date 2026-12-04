@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 import httpx
 from fastmcp import FastMCP
-from _shared import TIMEOUT, _env, _need, MAX_ITEMS, versioned, log
+from _shared import TIMEOUT, _env, _need, MAX_ITEMS, versioned
 
 mcp = FastMCP("joesandbox")
 
@@ -423,5 +423,4 @@ def joesandbox_online() -> dict:
 
 
 if __name__ == "__main__":
-    log.info("Joe Sandbox MCP starting (api=%s)", _api_base())
     mcp.run()
