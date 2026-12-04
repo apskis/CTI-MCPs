@@ -119,10 +119,11 @@ severity, do we have any exposed assets, and is there active exploitation?"
 
 1. **enrich** — Quick multi-source reputation check on an IP/domain/hash
 2. **shodan** — Deep-dive on an IP's exposed services and hosting
-3. **threatq** — Check if the indicator already exists in your TIP
-4. **intel471** — Check underground/criminal forum mentions
-5. **falcon-mcp** — Search your endpoints for the indicator
-6. **splunk-mcp-server** — Search SIEM logs for historical hits
+3. **joesandbox** — Search prior sandbox runs for a hash or URL before detonating
+4. **threatq** — Check if the indicator already exists in your TIP
+5. **intel471** — Check underground/criminal forum mentions
+6. **falcon-mcp** — Search your endpoints for the indicator
+7. **splunk-mcp-server** — Search SIEM logs for historical hits
 
 *Example prompt:* "Here are 5 IPs from the Volt Typhoon report. Enrich them, check
 if we've seen any in Splunk or Falcon, and tell me which ones are new to ThreatQ."
@@ -164,8 +165,8 @@ Claude Desktop
   ├── ics_server.py           (ICS-CERT advisories via RapidAPI)
   ├── threatq_server.py       (ThreatQ indicator/event search)
   ├── enrich_server.py        (Multi-source indicator enrichment)
-  ├── urlscan_server.py       (urlscan.io URL reputation / scans)
   ├── umbrella_server.py      (Cisco Umbrella Investigate)
+  ├── urlscan_server.py       (urlscan.io URL reputation / scans)
   ├── joesandbox_server.py    (Joe Sandbox malware / URL analysis)
   ├── falcon_launcher.py      (CrowdStrike Falcon via falcon-mcp)
   └── splunk_launcher.py      (Splunk ES via mcp-remote proxy)
@@ -326,16 +327,20 @@ operator of the page being scanned. Search first, and submit nothing internal.
 
 ---
 
-### joesandbox — Malware and URL sandbox analysis (Joe Sandbox Cloud)
+### joesandbox — Malware and URL sandbox analysis
 
 **Server:** `joesandbox_server.py` | **Tools:** `joesandbox_search`, `joesandbox_analysis_info`, `joesandbox_report`, `joesandbox_submit_url`, `joesandbox_submit_sample_url`, `joesandbox_submission_info`, `joesandbox_systems`, `joesandbox_account`, `joesandbox_online`
 
 Queries Joe Sandbox Cloud API v2. Search existing analyses by hash, filename, or
-URL; fetch analysis status/detection by `webid`; download a JSON report; or
-submit a website URL / file URL for fresh analysis. Prefer search before submit.
-Auth is the `apikey` form field from Key Vault (`joesandbox-api-key`). Default API
-host is `https://www.joesandbox.com/api`. Optional `joesandbox-api-url` overrides
-that (legacy Cloud or on-prem).
+URL; fetch analysis status and detection by `webid`; download a JSON report; or
+submit a website URL / hosted file URL for a fresh run. Prefer search before
+submit. Auth is the `apikey` form field from Key Vault (`joesandbox-api-key`).
+Default API host is `https://www.joesandbox.com/api`. Optional
+`joesandbox-api-url` overrides that for legacy Cloud or on-prem.
+
+**Submit carefully.** A submission uses your Cloud quota and may share the sample
+with the sandbox operator under their terms. Search first; submit nothing
+internal unless that is intentional.
 
 ---
 
