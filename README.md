@@ -4,7 +4,7 @@
 
 CTI-MCPs gives Claude direct access to your security team's threat intelligence
 platforms — Shodan, NVD, Intel 471, Claroty xDome, Rapid7, Splunk ES, CrowdStrike
-Falcon, ThreatQ, Joe Sandbox, and ICS-CERT — through the Model Context Protocol (MCP). Instead
+Falcon, ThreatQ, Joe Sandbox, Hybrid Analysis, and ICS-CERT — through the Model Context Protocol (MCP). Instead
 of context-switching between a dozen browser tabs, you ask Claude a question and it
 pulls live data from the right source.
 
@@ -119,7 +119,7 @@ severity, do we have any exposed assets, and is there active exploitation?"
 
 1. **enrich** — Quick multi-source reputation check on an IP/domain/hash
 2. **shodan** — Deep-dive on an IP's exposed services and hosting
-3. **joesandbox** — Search prior sandbox runs for a hash or URL before detonating
+3. **joesandbox** / **hybridanalysis** — Search prior sandbox runs for a hash or URL before detonating
 4. **threatq** — Check if the indicator already exists in your TIP
 5. **intel471** — Check underground/criminal forum mentions
 6. **falcon-mcp** — Search your endpoints for the indicator
@@ -168,6 +168,7 @@ Claude Desktop
   ├── umbrella_server.py      (Cisco Umbrella Investigate)
   ├── urlscan_server.py       (urlscan.io URL reputation / scans)
   ├── joesandbox_server.py    (Joe Sandbox malware / URL analysis)
+  ├── hybridanalysis_server.py (Hybrid Analysis / Falcon Sandbox)
   ├── falcon_launcher.py      (CrowdStrike Falcon via falcon-mcp)
   └── splunk_launcher.py      (Splunk ES via mcp-remote proxy)
 ```
@@ -344,6 +345,22 @@ internal unless that is intentional.
 
 ---
 
+### hybridanalysis — Malware and URL sandbox analysis
+
+**Server:** `hybridanalysis_server.py` | **Tools:** `hybridanalysis_search_hash`, `hybridanalysis_search_terms`, `hybridanalysis_overview`, `hybridanalysis_report_summary`, `hybridanalysis_report_state`, `hybridanalysis_submit_url`, `hybridanalysis_submit_url_to_file`, `hybridanalysis_environments`, `hybridanalysis_key_info`
+
+Queries Hybrid Analysis (Falcon Sandbox) API v2. Search by hash or IOC terms
+(domain, host, filename, family, tag); fetch overview / report summary; submit a
+URL or file-URL for sandbox analysis. Prefer search before submit. Auth is the
+`api-key` header from Key Vault (`hybrid-analysis-api-key`). Requests use the
+API-required `User-Agent: Falcon Sandbox`. Default base is
+`https://hybrid-analysis.com/api/v2`.
+
+**Submit carefully.** Submissions use your quota and contact the target URL.
+Search first; submit nothing internal unless that is intentional.
+
+---
+
 ## Credentials
 
 All credentials resolve from **Azure Key Vault** at startup. Nothing is stored on
@@ -393,6 +410,8 @@ Resolution order:
 | `URLSCAN_API_KEY` | `urlscan-api-key` |
 | `JOESANDBOX_API_KEY` | `joesandbox-api-key` |
 | `JOESANDBOX_API_URL` | `joesandbox-api-url` (optional; Cloud default if unset) |
+| `HYBRID_ANALYSIS_API_KEY` | `hybrid-analysis-api-key` |
+| `HYBRID_ANALYSIS_API_URL` | `hybrid-analysis-api-url` (optional; Cloud default if unset) |
 
 ---
 

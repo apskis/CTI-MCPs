@@ -246,6 +246,29 @@ def test_joesandbox():
     return "PASS", f"online={online}"
 
 
+def test_hybridanalysis():
+    """Hybrid Analysis: key/current auth check (read-only; key value ignored)."""
+    key = _env("HYBRID_ANALYSIS_API_KEY")
+    if not key:
+        return "SKIP", "no credential"
+    base = (_env("HYBRID_ANALYSIS_API_URL") or "https://hybrid-analysis.com/api/v2").rstrip("/")
+    data = _safe(
+        _get,
+        f"{base}/key/current",
+        headers={
+            "api-key": key,
+            "User-Agent": "Falcon Sandbox",
+            "Accept": "application/json",
+        },
+    )
+    if isinstance(data, dict) and data.get("error"):
+        return "FAIL", data.get("detail", data.get("error"))
+    if not isinstance(data, dict):
+        return "FAIL", "unexpected response"
+    level = data.get("auth_level_name") or data.get("auth_level")
+    return "PASS", f"auth_level={level}"
+
+
 TESTS = [
     ("Shodan", test_shodan),
     ("NVD", test_nvd),
@@ -257,6 +280,7 @@ TESTS = [
     ("Health-ISAC", test_hisac),
     ("urlscan.io", test_urlscan),
     ("Joe Sandbox", test_joesandbox),
+    ("Hybrid Analysis", test_hybridanalysis),
 ]
 
 

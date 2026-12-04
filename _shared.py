@@ -97,6 +97,8 @@ SECRET_MAP = {
     "URLSCAN_API_KEY":             "urlscan-api-key",
     "JOESANDBOX_API_KEY":          "joesandbox-api-key",
     "JOESANDBOX_API_URL":          "joesandbox-api-url",
+    "HYBRID_ANALYSIS_API_KEY":     "hybrid-analysis-api-key",
+    "HYBRID_ANALYSIS_API_URL":     "hybrid-analysis-api-url",
 }
 
 _SECRETS: dict[str, str] = {}

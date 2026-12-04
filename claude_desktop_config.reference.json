@@ -181,6 +181,20 @@
       "env": {
         "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
       }
+    },
+    "hybridanalysis": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "uv",
+        "run",
+        "--directory",
+        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "hybridanalysis_server.py"
+      ],
+      "env": {
+        "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
+      }
     }
   }
 }
