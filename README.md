@@ -119,7 +119,7 @@ severity, do we have any exposed assets, and is there active exploitation?"
 
 1. **enrich** — Quick multi-source reputation check on an IP/domain/hash
 2. **shodan** — Deep-dive on an IP's exposed services and hosting
-3. **joesandbox** / **hybridanalysis** — Search prior sandbox runs for a hash or URL before detonating
+3. **joesandbox** / **hybrid-analysis** — Search prior sandbox runs for a hash or URL before detonating
 4. **threatq** — Check if the indicator already exists in your TIP
 5. **intel471** — Check underground/criminal forum mentions
 6. **falcon-mcp** — Search your endpoints for the indicator
@@ -345,9 +345,9 @@ internal unless that is intentional.
 
 ---
 
-### hybridanalysis — Malware and URL sandbox analysis
+### hybrid-analysis — Malware and URL sandbox analysis
 
-**Server:** `hybridanalysis_server.py` | **Tools:** `hybridanalysis_search_hash`, `hybridanalysis_search_terms`, `hybridanalysis_overview`, `hybridanalysis_report_summary`, `hybridanalysis_report_state`, `hybridanalysis_submit_url`, `hybridanalysis_submit_url_to_file`, `hybridanalysis_environments`, `hybridanalysis_key_info`
+**Server:** `hybridanalysis_server.py` (config name `hybrid-analysis`) | **Tools:** `hybridanalysis_search_hash`, `hybridanalysis_search_terms`, `hybridanalysis_overview`, `hybridanalysis_report_summary`, `hybridanalysis_report_state`, `hybridanalysis_submit_url`, `hybridanalysis_submit_url_to_file`, `hybridanalysis_environments`, `hybridanalysis_key_info`
 
 Queries Hybrid Analysis (Falcon Sandbox) API v2. Search by hash or IOC terms
 (domain, host, filename, family, tag); fetch overview / report summary; submit a
