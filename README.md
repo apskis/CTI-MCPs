@@ -4,7 +4,7 @@
 
 CTI-MCPs gives Claude direct access to your security team's threat intelligence
 platforms — Shodan, NVD, Intel 471, Claroty xDome, Rapid7, Splunk ES, CrowdStrike
-Falcon, ThreatQ, Joe Sandbox, Hybrid Analysis, and ICS-CERT — through the Model Context Protocol (MCP). Instead
+Falcon, ThreatQ, Joe Sandbox, Hybrid Analysis, and ICS-CERT, plus a local Z3 solver for formal proofs — through the Model Context Protocol (MCP). Instead
 of context-switching between a dozen browser tabs, you ask Claude a question and it
 pulls live data from the right source.
 
@@ -23,6 +23,7 @@ CTI-MCPs eliminates the clicking. Claude can now:
 - Query Splunk ES and CrowdStrike Falcon for detection context
 - Pull ICS advisories and correlate them with your xDome device inventory
 - Check ThreatQ for existing indicator intelligence before duplicating work
+- Prove whether detection logic, time windows or rule sets can miss a case, using a local Z3 solver
 
 Each vendor runs as its own MCP server process. If one vendor's API is down, the
 others keep working. You can enable/disable individual vendors in your config.
@@ -151,6 +152,17 @@ traffic from IT-range source IPs in the last 30 days."
 the detection details, check the callback IP against Shodan and ThreatQ, and see
 if Intel 471 has reporting on the infrastructure."
 
+### Prove detection logic before it ships
+
+1. **z3** — Prove a correlation search cannot miss events at a time bucket boundary
+2. **z3** — Check that a Sigma rule and its SPL translation fire on the same events
+3. **z3** — Find the conflicting pair in a set of allow, deny or suppression rules
+4. **splunk-mcp-server** — Run the corrected search once the proof passes
+
+*Example prompt:* "My SPL uses `bin _time span=15m` to find two events within 15
+minutes. Use Z3 to prove whether it can miss a pair, and give me a counterexample
+if it can."
+
 ---
 
 ## Architecture
@@ -169,6 +181,7 @@ Claude Desktop
   ├── urlscan_server.py       (urlscan.io URL reputation / scans)
   ├── joesandbox_server.py    (Joe Sandbox malware / URL analysis)
   ├── hybridanalysis_server.py (Hybrid Analysis / Falcon Sandbox)
+  ├── z3_server.py            (Z3 SMT solver proofs, local only)
   ├── falcon_launcher.py      (CrowdStrike Falcon via falcon-mcp)
   └── splunk_launcher.py      (Splunk ES via mcp-remote proxy)
 ```
@@ -361,6 +374,79 @@ Search first; submit nothing internal unless that is intentional.
 
 ---
 
+### z3 — Formal proofs (Z3 SMT solver)
+
+**Server:** `z3_server.py` | **Tools:** `z3_entails`, `z3_check_consistency`, `z3_smt_prove`
+
+Runs the [Z3](https://github.com/Z3Prover/z3) solver locally to decide true or
+false questions instead of judging them: does a conclusion follow from premises,
+do a set of rules contradict each other, can detection logic miss a case. Typical
+CTI uses are proving a correlation search cannot miss events at a time bucket
+boundary, checking that a Sigma rule and its SPL translation fire on the same
+events, and finding the conflicting pair in a set of allow and deny rules.
+
+* `z3_entails` takes premises and a conclusion in propositional logic
+  (`~ & | -> <->`) and returns a counterexample when the conclusion does not follow.
+* `z3_check_consistency` returns a minimal conflicting subset, or an example
+  assignment when the formulas can all hold.
+* `z3_smt_prove` accepts full SMT-LIB 2 (integers, reals, bit vectors, arrays)
+  for time windows, thresholds and arithmetic.
+
+No network calls and no credentials: it needs no Key Vault secret and works
+offline. Timeouts are capped at 45 seconds. Code lives in `z3_server.py` (tools)
+and `z3_core.py` (solver logic).
+
+#### Install and run the Z3 server locally
+
+1. Install dependencies (this pulls in `z3-solver`):
+
+   ```powershell
+   cd C:\Users\<user>\projects\CTI-MCPs
+   uv sync
+   ```
+
+2. Check it works:
+
+   ```powershell
+   uv run pytest tests/test_z3_server.py
+   uv run python -c "import z3_server; print(z3_server.z3_entails(['a -> b', 'a'], 'b'))"
+   ```
+
+   The second command should print a result containing `'entails': True`.
+
+3. Add it to Claude Desktop. Copy the `z3` entry from
+   `claude_desktop_config.reference.json` into `%APPDATA%\Claude\claude_desktop_config.json`
+   (no `env` block is needed), then fully quit and relaunch Claude Desktop:
+
+   ```json
+   "z3": {
+     "command": "cmd",
+     "args": ["/c", "uv", "run", "--directory", "C:\\Users\\<user>\\projects\\CTI-MCPs", "z3_server.py"]
+   }
+   ```
+
+4. Add it to Claude Code (optional), available in every project:
+
+   ```powershell
+   claude mcp add z3 --scope user -- uv run --directory C:\Users\<user>\projects\CTI-MCPs z3_server.py
+   ```
+
+   On macOS or Linux use the path of your clone, for example
+   `uv run --directory ~/projects/CTI-MCPs z3_server.py`.
+
+5. Try it. Ask Claude:
+
+   > "Use Z3 to prove whether a 15 minute sliding window can miss two events
+   > that are 5 minutes apart."
+
+To run it by hand (it waits for JSON RPC on stdin, so it will look idle):
+
+```powershell
+uv run z3_server.py
+```
+
+---
+
 ## Credentials
 
 All credentials resolve from **Azure Key Vault** at startup. Nothing is stored on
@@ -458,6 +544,9 @@ cd C:\Users\<user>\projects\CTI-MCPs
 $env:KEY_VAULT_URL = "https://your-keyvault-name.vault.azure.net/"
 uv run test_connections.py
 ```
+
+The z3 server makes no network calls, so it is not in this check; test it with
+`uv run pytest tests/test_z3_server.py`.
 
 Expected output:
 
