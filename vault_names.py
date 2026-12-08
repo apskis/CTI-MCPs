@@ -1,7 +1,7 @@
 """Key Vault secret names for shared and per-person credentials.
 
-Most secrets are shared by the team. Shodan, Falcon, Splunk, and urlscan may
-have a personal copy named ``{shared-name}-{KEY_VAULT_USER}``. That copy is
+Most secrets are shared by the team. Shodan, Falcon, Splunk, urlscan, and Jira
+may have a personal copy named ``{shared-name}-{KEY_VAULT_USER}``. That copy is
 tried first. If it is missing, the shared secret is used.
 """
 
@@ -18,6 +18,7 @@ PERSONAL_ENV_NAMES = frozenset({
     "FALCON_BASE_URL",
     "AUTH_HEADER",
     "URLSCAN_API_KEY",
+    "JIRA_PERSONAL_TOKEN",
 })
 
 _USER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,40}\Z")
