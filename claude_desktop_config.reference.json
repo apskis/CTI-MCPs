@@ -197,7 +197,11 @@
         "FASTMCP_SHOW_SERVER_BANNER": "false"
       }
     },
+<<<<<<< HEAD
     "z3": {
+=======
+    "jira-illumina": {
+>>>>>>> 4b76875 (Add Illumina Jira Data Center MCP via Key Vault launcher.)
       "command": "cmd",
       "args": [
         "/c",
@@ -205,8 +209,16 @@
         "run",
         "--directory",
         "C:\\Users\\<user>\\projects\\CTI-MCPs",
+<<<<<<< HEAD
         "z3_server.py"
       ]
+=======
+        "jira_launcher.py"
+      ],
+      "env": {
+        "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
+      }
+>>>>>>> 4b76875 (Add Illumina Jira Data Center MCP via Key Vault launcher.)
     }
   }
 }
