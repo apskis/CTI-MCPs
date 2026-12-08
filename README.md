@@ -4,7 +4,7 @@
 
 CTI-MCPs gives Claude direct access to your security team's threat intelligence
 platforms — Shodan, NVD, Intel 471, Claroty xDome, Rapid7, Splunk ES, CrowdStrike
-Falcon, ThreatQ, Joe Sandbox, Hybrid Analysis, and ICS-CERT — through the Model Context Protocol (MCP). Instead
+Falcon, ThreatQ, Joe Sandbox, Hybrid Analysis, and ICS-CERT, plus a local Z3 solver for formal proofs — through the Model Context Protocol (MCP). Instead
 of context-switching between a dozen browser tabs, you ask Claude a question and it
 pulls live data from the right source.
 
@@ -23,6 +23,7 @@ CTI-MCPs eliminates the clicking. Claude can now:
 - Query Splunk ES and CrowdStrike Falcon for detection context
 - Pull ICS advisories and correlate them with your xDome device inventory
 - Check ThreatQ for existing indicator intelligence before duplicating work
+- Prove whether detection logic, time windows or rule sets can miss a case, using a local Z3 solver
 
 Each vendor runs as its own MCP server process. If one vendor's API is down, the
 others keep working. You can enable/disable individual vendors in your config.
@@ -150,6 +151,17 @@ traffic from IT-range source IPs in the last 30 days."
 *Example prompt:* "We have a Falcon detection for Cobalt Strike on HOST-1234. Pull
 the detection details, check the callback IP against Shodan and ThreatQ, and see
 if Intel 471 has reporting on the infrastructure."
+
+### Prove detection logic before it ships
+
+1. **z3** — Prove a correlation search cannot miss events at a time bucket boundary
+2. **z3** — Check that a Sigma rule and its SPL translation fire on the same events
+3. **z3** — Find the conflicting pair in a set of allow, deny or suppression rules
+4. **splunk-mcp-server** — Run the corrected search once the proof passes
+
+*Example prompt:* "My SPL uses `bin _time span=15m` to find two events within 15
+minutes. Use Z3 to prove whether it can miss a pair, and give me a counterexample
+if it can."
 
 ---
 
