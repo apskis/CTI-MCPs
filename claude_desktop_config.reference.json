@@ -7,7 +7,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "falcon_launcher.py"
       ],
       "env": {
@@ -21,7 +21,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "splunk_launcher.py"
       ],
       "env": {
@@ -35,7 +35,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "shodan_server.py"
       ],
       "env": {
@@ -49,7 +49,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "nvd_server.py"
       ],
       "env": {
@@ -63,7 +63,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "intel471_server.py"
       ],
       "env": {
@@ -77,7 +77,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "claroty_server.py"
       ],
       "env": {
@@ -91,7 +91,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "rapid7_server.py"
       ],
       "env": {
@@ -105,7 +105,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "ics_server.py"
       ],
       "env": {
@@ -119,7 +119,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "threatq_server.py"
       ],
       "env": {
@@ -133,7 +133,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "enrich_server.py"
       ],
       "env": {
@@ -147,7 +147,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "umbrella_server.py"
       ],
       "env": {
@@ -161,7 +161,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "urlscan_server.py"
       ],
       "env": {
@@ -175,7 +175,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "joesandbox_server.py"
       ],
       "env": {
@@ -189,7 +189,7 @@
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "hybridanalysis_server.py"
       ],
       "env": {
@@ -197,28 +197,30 @@
         "FASTMCP_SHOW_SERVER_BANNER": "false"
       }
     },
-<<<<<<< HEAD
     "z3": {
-=======
-    "jira-illumina": {
->>>>>>> 4b76875 (Add Illumina Jira Data Center MCP via Key Vault launcher.)
       "command": "cmd",
       "args": [
         "/c",
         "uv",
         "run",
         "--directory",
-        "C:\\Users\\<user>\\projects\\CTI-MCPs",
-<<<<<<< HEAD
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "z3_server.py"
       ]
-=======
+    },
+    "jira-illumina": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "uv",
+        "run",
+        "--directory",
+        "C:\\Users\\aparker\\projects\\CTI-MCPs",
         "jira_launcher.py"
       ],
       "env": {
         "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/"
       }
->>>>>>> 4b76875 (Add Illumina Jira Data Center MCP via Key Vault launcher.)
     }
   }
 }
