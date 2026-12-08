@@ -196,6 +196,17 @@
         "KEY_VAULT_URL": "https://your-keyvault-name.vault.azure.net/",
         "FASTMCP_SHOW_SERVER_BANNER": "false"
       }
+    },
+    "z3": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "uv",
+        "run",
+        "--directory",
+        "C:\\Users\\<user>\\projects\\CTI-MCPs",
+        "z3_server.py"
+      ]
     }
   }
 }
