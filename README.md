@@ -393,7 +393,8 @@ events, and finding the conflicting pair in a set of allow and deny rules.
   for time windows, thresholds and arithmetic.
 
 No network calls and no credentials: it needs no Key Vault secret and works
-offline. Timeouts are capped at 45 seconds. Code lives in `z3_server.py` (tools)
+offline. Timeouts are capped at 45 seconds. Optional HTTP mode, for hosting it
+as a claude.ai connector, requires a bearer token (see below). Code lives in `z3_server.py` (tools)
 and `z3_core.py` (solver logic).
 
 #### Install and run the Z3 server locally
@@ -438,6 +439,51 @@ and `z3_core.py` (solver logic).
 
    > "Use Z3 to prove whether a 15 minute sliding window can miss two events
    > that are 5 minutes apart."
+
+#### Host it for claude.ai (token required)
+
+Locally the server talks to Claude over stdio and opens no network port, which
+is the safest way to run it. To use it from claude.ai on the web or phone it has
+to be reachable over HTTPS, and an MCP endpoint with no login answers anyone who
+finds the URL. HTTP mode therefore refuses to start without a token, and every
+request must send `Authorization: Bearer <token>`; anything else gets a 401.
+
+1. Generate a token and keep it in a password manager (never commit it):
+
+   ```powershell
+   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+2. Run the server in HTTP mode with the token in `Z3_MCP_TOKEN`. It binds to
+   `127.0.0.1` by default; use `--host 0.0.0.0` only on a host that puts HTTPS in
+   front of it (Cloud Run, Railway, Fly.io, Render, or a reverse proxy):
+
+   ```powershell
+   $env:Z3_MCP_TOKEN = "<token>"
+   uv run z3_server.py --http --host 0.0.0.0 --port 8000
+   ```
+
+   On macOS or Linux: `Z3_MCP_TOKEN=<token> uv run z3_server.py --http --host 0.0.0.0 --port 8000`.
+   On a hosting platform, store the token as a secret environment variable.
+
+3. In claude.ai go to Settings, Connectors, Add custom connector. Enter
+   `https://<your-host>/mcp` as the URL, and under Request headers add
+   `Authorization` with the value `Bearer <token>`.
+
+4. Or connect Claude Code to the hosted copy:
+
+   ```powershell
+   claude mcp add --transport http z3 https://<your-host>/mcp --header "Authorization: Bearer <token>"
+   ```
+
+5. Check it is locked: a request without the token must return 401.
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -X POST https://<your-host>/mcp
+   ```
+
+If the token leaks, set a new `Z3_MCP_TOKEN`, restart the server, and update the
+connector header. To take it offline, stop the service and remove the connector.
 
 To run it by hand (it waits for JSON RPC on stdin, so it will look idle):
 
