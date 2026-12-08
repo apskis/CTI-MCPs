@@ -58,3 +58,48 @@ def test_bad_inputs_return_errors():
 def test_timeout_is_capped():
     assert srv._timeout(10**9) == srv.MAX_TIMEOUT_MS
     assert srv._timeout(0) == 1
+
+
+# ---- HTTP mode bearer token -------------------------------------------------
+
+import pytest
+from starlette.testclient import TestClient
+
+TOKEN = "t" * 40
+INIT = {
+    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+               "clientInfo": {"name": "test", "version": "0"}},
+}
+HDRS = {"Accept": "application/json, text/event-stream"}
+
+
+def _post(headers):
+    with TestClient(srv.http_app(TOKEN)) as c:
+        return c.post("/mcp", json=INIT, headers={**HDRS, **headers})
+
+
+def test_http_rejects_missing_token():
+    r = _post({})
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"].startswith("Bearer")
+
+
+def test_http_rejects_wrong_token():
+    assert _post({"Authorization": "Bearer " + "x" * 40}).status_code == 401
+    assert _post({"Authorization": "Basic " + TOKEN}).status_code == 401
+
+
+def test_http_accepts_right_token():
+    r = _post({"Authorization": "Bearer " + TOKEN})
+    assert r.status_code == 200
+    assert "protocolVersion" in r.text
+
+
+def test_http_refuses_to_start_without_strong_token(monkeypatch):
+    monkeypatch.delenv("Z3_MCP_TOKEN", raising=False)
+    with pytest.raises(SystemExit):
+        srv.main(["--http"])
+    monkeypatch.setenv("Z3_MCP_TOKEN", "short")
+    with pytest.raises(SystemExit):
+        srv.main(["--http"])
