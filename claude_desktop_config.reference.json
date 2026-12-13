@@ -208,7 +208,7 @@
         "z3_server.py"
       ]
     },
-    "jira-illumina": {
+    "jira-example": {
       "command": "cmd",
       "args": [
         "/c",
